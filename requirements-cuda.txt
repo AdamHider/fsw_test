@@ -1,0 +1,10 @@
+# GPU runtime for NVIDIA cards. Use this *instead of* requirements.txt.
+#
+# onnxruntime-gpu needs a matching CUDA toolkit and cuDNN on the host:
+#   CUDA 12.x + cuDNN 9.x  ->  onnxruntime-gpu>=1.18
+#   CUDA 11.8 + cuDNN 8.x  ->  onnxruntime-gpu==1.17.1
+numpy>=1.24,<3
+onnx>=1.15
+onnxruntime-gpu>=1.18
+opencv-python-headless>=4.8
+gradio>=5.0,<7
