@@ -117,13 +117,18 @@ class FaceSwapApp:
             f"Готово за {result.elapsed_ms / 1000:.1f} с · заменено лиц: {result.swapped} "
             f"(найдено в target: {len(result.target_faces)}) · {result.device}"
         )
+        if len(result.source_faces) > 1:
+            details += (
+                f"\n\nВ source найдено {len(result.source_faces)} лиц — использовано самое крупное."
+            )
         return _to_rgb(result.image), str(png_path), details
 
     def _save(self, image: np.ndarray) -> Path:
         directory = outputs_dir()
         directory.mkdir(parents=True, exist_ok=True)
         path = directory / f"swap-{datetime.now():%Y%m%d-%H%M%S-%f}.png"
-        cv2.imwrite(str(path), image)
+        if not cv2.imwrite(str(path), image):
+            raise gr.Error(f"Не удалось сохранить результат в {path}")
         return path
 
 

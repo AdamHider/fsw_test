@@ -101,7 +101,7 @@ class FaceAnalysis:
 
     def __init__(
         self,
-        providers: list[tuple[str, dict]] | None = None,
+        providers: list[str] | None = None,
         models_dir: Path | None = None,
         det_size: tuple[int, int] = (640, 640),
         det_thresh: float = 0.5,
@@ -118,14 +118,13 @@ class FaceAnalysis:
         self.det_size = det_size
         self.det_thresh = det_thresh
         self.nms_thresh = nms_thresh
-        self._check_layout()
 
-    def _check_layout(self) -> None:
-        outputs = self._det.get_outputs()
-        if len(outputs) != 9:
+        # SCRFD exposes 3 strides x (score, bbox, 5 keypoints).
+        outputs = len(self._det.get_outputs())
+        if outputs != 9:
             raise RuntimeError(
-                f"Unexpected SCRFD output count ({len(outputs)}); expected 9. "
-                "Is det_10g.onnx the buffalo_l detector?"
+                f"det_10g.onnx returned {outputs} outputs, expected 9 "
+                "(3 strides x score/bbox/keypoints). Wrong or corrupt model file?"
             )
 
     def detect(

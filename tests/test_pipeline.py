@@ -108,14 +108,29 @@ def test_restoration_keeps_geometry_and_changes_appearance(
     assert faces, "a restored face must still be detectable"
 
 
-def test_missing_source_face_raises(source_image):
-    from faceswap import FaceSwapPipeline
-
+def test_missing_source_face_raises(pipeline, source_image):
     blank = np.full((256, 256, 3), 127, dtype=np.uint8)
-    pipeline = FaceSwapPipeline()
     with pytest.raises(NoFaceError) as error:
         pipeline.swap(blank, source_image, SwapOptions())
     assert error.value.stage == "source"
+    assert "source" in str(error.value)
+
+
+def test_missing_target_face_raises(pipeline, source_image):
+    blank = np.full((256, 256, 3), 127, dtype=np.uint8)
+    with pytest.raises(NoFaceError) as error:
+        pipeline.swap(source_image, blank, SwapOptions())
+    assert error.value.stage == "target"
+    assert "target" in str(error.value)
+
+
+def test_invalid_image_is_rejected(pipeline, source_image):
+    with pytest.raises(ValueError, match="HxWx3"):
+        pipeline.swap(np.zeros((64, 64), dtype=np.uint8), source_image, SwapOptions())
+    with pytest.raises(ValueError, match="uint8"):
+        pipeline.swap(np.zeros((64, 64, 3), dtype=np.float32), source_image, SwapOptions())
+    with pytest.raises(TypeError):
+        pipeline.swap("not an image", source_image, SwapOptions())
 
 
 def test_option_validation():

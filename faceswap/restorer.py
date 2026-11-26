@@ -29,7 +29,7 @@ class FaceRestorer:
     def __init__(
         self,
         kind: str,
-        providers: list[tuple[str, dict]] | None = None,
+        providers: list[str] | None = None,
         models_dir: Path | None = None,
         codeformer_weight: float = 0.7,
     ) -> None:

@@ -38,6 +38,10 @@ def main(argv: list[str] | None = None) -> int:
         for name, spec in REGISTRY.items():
             state = "ok" if (directory / name).is_file() else "missing"
             print(f"{name:24s} {state:8s} {spec.description}")
+            print(f"  url     {spec.url}")
+            if spec.archive_member:
+                print(f"  inside  {spec.archive_member}")
+            print(f"  sha256  {spec.sha256}")
         return 0
 
     if args.verify:

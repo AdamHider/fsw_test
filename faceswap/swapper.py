@@ -49,7 +49,7 @@ class FaceSwapper:
 
     def __init__(
         self,
-        providers: list[tuple[str, dict]] | None = None,
+        providers: list[str] | None = None,
         models_dir: Path | None = None,
     ) -> None:
         model_path = ensure_model("inswapper_128.onnx", models_dir)

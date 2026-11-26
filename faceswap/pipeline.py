@@ -11,7 +11,7 @@ import numpy as np
 from .config import models_dir as default_models_dir
 from .config import requested_device
 from .face_analysis import Face, FaceAnalysis
-from .ort_session import CPU, device_label, resolve_providers
+from .ort_session import CUDA, device_label, resolve_providers
 from .restorer import AVAILABLE as RESTORERS
 from .restorer import NONE, FaceRestorer
 from .swapper import FaceSwapper
@@ -71,7 +71,7 @@ class FaceSwapPipeline:
 
     @property
     def on_gpu(self) -> bool:
-        return self._providers[0][0] != CPU
+        return CUDA not in self._providers
 
     def restorer(self, kind: str, weight: float = 0.7) -> FaceRestorer:
         if kind == NONE:
@@ -87,12 +87,6 @@ class FaceSwapPipeline:
             self._restorers[kind] = restorer
         restorer.codeformer_weight = float(weight)
         return restorer
-
-    def _select_targets(self, faces: list[Face], mode: str) -> list[Face]:
-        """``faces`` is sorted largest first, so 'largest' is simply the head."""
-        if not faces:
-            return []
-        return faces if mode == TARGET_ALL else faces[:1]
 
     def swap(
         self, source: np.ndarray, target: np.ndarray, options: SwapOptions | None = None
@@ -112,7 +106,8 @@ class FaceSwapPipeline:
         if not target_faces:
             raise NoFaceError("target")
 
-        selected = self._select_targets(target_faces, options.target_faces)
+        # target_faces is sorted largest first, so "largest" is simply the head.
+        selected = target_faces if options.target_faces == TARGET_ALL else target_faces[:1]
         enhance = None
         if options.restore != NONE:
             restorer = self.restorer(options.restore, options.codeformer_weight)
