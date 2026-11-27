@@ -20,6 +20,10 @@ def outputs_dir() -> Path:
     return Path(os.environ.get("FACESWAP_OUTPUTS_DIR", PROJECT_ROOT / "outputs")).expanduser()
 
 
+def characters_dir() -> Path:
+    return Path(os.environ.get("FACESWAP_CHARACTERS_DIR", PROJECT_ROOT / "characters")).expanduser()
+
+
 def requested_device() -> str:
     device = os.environ.get("FACESWAP_DEVICE", DEFAULT_DEVICE).strip().lower()
     if device not in {"auto", "cuda", "cpu"}:

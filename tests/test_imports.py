@@ -13,8 +13,10 @@ MODULES = [
     "faceswap.face_analysis",
     "faceswap.swapper",
     "faceswap.restorer",
+    "faceswap.characters",
     "faceswap.pipeline",
     "app",
+    "scripts.characters",
 ]
 
 
@@ -26,7 +28,15 @@ def test_module_imports(module):
 def test_public_api_is_available():
     import faceswap
 
-    for name in ("FaceSwapPipeline", "NoFaceError", "SwapOptions", "SwapResult"):
+    names = (
+        "Character",
+        "CharacterLibrary",
+        "FaceSwapPipeline",
+        "NoFaceError",
+        "SwapOptions",
+        "SwapResult",
+    )
+    for name in names:
         assert hasattr(faceswap, name), f"faceswap.{name} is missing"
 
 

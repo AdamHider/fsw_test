@@ -142,3 +142,8 @@ def test_option_validation():
         SwapOptions(codeformer_weight=2.0).validate()
     with pytest.raises(ValueError):
         SwapOptions(det_thresh=0.0).validate()
+
+
+def test_on_gpu_matches_reported_device(pipeline):
+    """The UI status line must agree with the provider actually in use."""
+    assert pipeline.on_gpu == pipeline.device.startswith("CUDA")

@@ -17,6 +17,7 @@ target (фото) ──┘                            ├─ inswapper_128 ─�
 - Опциональное восстановление лица: **GFPGAN 1.4** или **CodeFormer** (с регулятором fidelity).
 - NVIDIA GPU (CUDA) с автоматическим откатом на CPU, если GPU/провайдер недоступен.
 - Результат: превью в интерфейсе + PNG для скачивания (файлы складываются в `outputs/`).
+- **Персонажи**: библиотека лиц, из которой при свапе автоматически выбирается лучший кадр.
 - Только фото (видео в этой версии нет).
 
 ## Структура проекта
@@ -31,13 +32,16 @@ faceswap/
   face_analysis.py          детектор SCRFD det_10g + энкодер ArcFace w600k_r50
   swapper.py                inswapper_128: кроп → latent → мягкий paste-back
   restorer.py               GFPGAN / CodeFormer (ONNX) на кропе 512×512
+  characters.py             библиотека лиц персонажа: хранение, скоринг, автоподбор
   pipeline.py               FaceSwapPipeline, SwapOptions, SwapResult
 scripts/download_models.py  предзагрузка и проверка весов
+scripts/characters.py       управление персонажами из консоли
 tests/                      юнит- и e2e-тесты (геометрия, реестр моделей, свап)
 requirements.txt            CPU-окружение
 requirements-cuda.txt       GPU-окружение (onnxruntime-gpu)
 models/                     веса ONNX (скачиваются, в git не попадают)
 outputs/                    сохранённые результаты
+characters/                 библиотеки лиц персонажей (ваши фото, в git не попадают)
 ```
 
 ## Требования
@@ -154,6 +158,58 @@ cv2.imwrite("out.png", result.image)
 | `target_faces` | `"all"`, `"largest"` | кого заменять |
 | `det_thresh` | 0.05–0.95 | порог детектора |
 
+## Персонажи (библиотека лиц)
+
+Вместо загрузки source-фото каждый раз можно один раз собрать персонажа из нескольких фото —
+и дальше выбирать его из списка, подставляя только target.
+
+**В интерфейсе** — вкладка «Персонажи»: имя, фото (одно или несколько), «Добавить в персонажа».
+На вкладке «Замена» переключите «Источник лица» на «Персонаж» и выберите имя.
+
+**Из консоли:**
+
+```bash
+python scripts/characters.py add "Анна" photos/anna_1.jpg photos/anna_2.jpg photos/anna_3.jpg
+python scripts/characters.py list
+python scripts/characters.py show "Анна"
+python scripts/characters.py delete "Анна"
+```
+
+**Из кода:**
+
+```python
+import cv2
+from faceswap import FaceSwapPipeline
+from faceswap.characters import CharacterLibrary
+
+pipeline = FaceSwapPipeline()
+library = CharacterLibrary(analysis=pipeline.analysis)
+
+library.add("Анна", [cv2.imread("anna_1.jpg"), cv2.imread("anna_2.jpg")])
+result = pipeline.swap_with_character(cv2.imread("target.jpg"), library.get("Анна"))
+print(result.selection)  # какой кадр библиотеки выбран и почему
+```
+
+**Как выбирается кадр.** Каждое фото анализируется один раз при добавлении: сохраняются
+bbox, 5 ключевых точек, эмбеддинг 512-d, резкость (дисперсия лапласиана), размер лица и
+позы (yaw/pitch из 5 точек). При свапе считается
+
+```
+score = 0.2·детекция + 0.45·резкость + 0.35·размер − 0.1·расхождение_позы
+```
+
+(все метрики min-max нормализуются внутри библиотеки). Веса калиброваны по замерам:
+размытие source роняет сходство личности с 0.87 до 0.36, а расхождение позы на 20° — всего
+до 0.84, поэтому качество доминирует, а поза работает тай-брейкером. Если в target несколько
+лиц, кадр подбирается **для каждого лица отдельно**.
+
+**Хранение:** `characters/<slug>/meta.json` (метрики и пути), `characters/<slug>/embeddings.npz`
+(векторы), `characters/<slug>/photos/*.jpg` (копии исходных фото). Каталог задаётся
+`FACESWAP_CHARACTERS_DIR` или `--characters-dir`.
+
+Что персонаж **не** делает: он не добавляет модели информации о ракурсах и эмоциях — inswapper
+использует ровно один вектор идентичности, а выражение и поза результата берутся из target.
+
 ## Переменные окружения
 
 | Переменная | По умолчанию | Назначение |
@@ -161,6 +217,7 @@ cv2.imwrite("out.png", result.image)
 | `FACESWAP_DEVICE` | `auto` | `auto` / `cuda` / `cpu` |
 | `FACESWAP_MODELS_DIR` | `./models` | каталог с весами |
 | `FACESWAP_OUTPUTS_DIR` | `./outputs` | куда сохранять результаты |
+| `FACESWAP_CHARACTERS_DIR` | `./characters` | библиотеки лиц персонажей |
 | `GRADIO_ANALYTICS_ENABLED` | `False` | аналитика Gradio (приложение выставляет `False`) |
 
 ## Как это работает

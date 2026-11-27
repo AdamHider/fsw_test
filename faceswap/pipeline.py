@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import time
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
 
+from .characters import Character
 from .config import models_dir as default_models_dir
 from .config import requested_device
 from .face_analysis import Face, FaceAnalysis
@@ -55,6 +57,9 @@ class SwapResult:
     swapped: int
     elapsed_ms: float
     device: str = ""
+    #: Which library photo was used for each swapped face (character mode).
+    selection: list[str] = field(default_factory=list)
+    character: str = ""
 
 
 class FaceSwapPipeline:
@@ -71,7 +76,7 @@ class FaceSwapPipeline:
 
     @property
     def on_gpu(self) -> bool:
-        return CUDA not in self._providers
+        return CUDA in self._providers
 
     def restorer(self, kind: str, weight: float = 0.7) -> FaceRestorer:
         if kind == NONE:
@@ -91,32 +96,20 @@ class FaceSwapPipeline:
     def swap(
         self, source: np.ndarray, target: np.ndarray, options: SwapOptions | None = None
     ) -> SwapResult:
+        """Swap every selected target face with the identity of ``source``."""
         options = options or SwapOptions()
         options.validate()
         _check_image(source, "source")
-        _check_image(target, "target")
 
         started = time.perf_counter()
-
         source_faces = self.analysis.analyse(source, det_thresh=options.det_thresh)
         if not source_faces:
             raise NoFaceError("source")
 
-        target_faces = self.analysis.detect(target, det_thresh=options.det_thresh)
-        if not target_faces:
-            raise NoFaceError("target")
-
-        # target_faces is sorted largest first, so "largest" is simply the head.
-        selected = target_faces if options.target_faces == TARGET_ALL else target_faces[:1]
-        enhance = None
-        if options.restore != NONE:
-            restorer = self.restorer(options.restore, options.codeformer_weight)
-            enhance = restorer.restore
-
+        target_faces, selected, enhance = self._prepare_target(target, options)
         result = target
-        source_face = source_faces[0]
         for face in selected:
-            result = self.swapper.swap(result, face, source_face, crop_postprocess=enhance)
+            result = self.swapper.swap(result, face, source_faces[0], crop_postprocess=enhance)
 
         return SwapResult(
             image=result,
@@ -126,6 +119,49 @@ class FaceSwapPipeline:
             elapsed_ms=(time.perf_counter() - started) * 1000.0,
             device=self.device,
         )
+
+    def swap_with_character(
+        self, target: np.ndarray, character: Character, options: SwapOptions | None = None
+    ) -> SwapResult:
+        """Swap using a character library, choosing the best photo per target face."""
+        options = options or SwapOptions()
+        options.validate()
+
+        started = time.perf_counter()
+        target_faces, selected, enhance = self._prepare_target(target, options)
+        result = target
+        used, labels = [], []
+        for face in selected:
+            index = character.best_index(face)
+            source_face = character.face_at(index)
+            used.append(source_face)
+            labels.append(character.describe(index))
+            result = self.swapper.swap(result, face, source_face, crop_postprocess=enhance)
+
+        return SwapResult(
+            image=result,
+            source_faces=used,
+            target_faces=target_faces,
+            swapped=len(selected),
+            elapsed_ms=(time.perf_counter() - started) * 1000.0,
+            device=self.device,
+            selection=labels,
+            character=character.name,
+        )
+
+    def _prepare_target(
+        self, target: np.ndarray, options: SwapOptions
+    ) -> tuple[list[Face], list[Face], Callable[[np.ndarray], np.ndarray] | None]:
+        _check_image(target, "target")
+        target_faces = self.analysis.detect(target, det_thresh=options.det_thresh)
+        if not target_faces:
+            raise NoFaceError("target")
+        # target_faces is sorted largest first, so "largest" is simply the head.
+        selected = target_faces if options.target_faces == TARGET_ALL else target_faces[:1]
+        enhance = None
+        if options.restore != NONE:
+            enhance = self.restorer(options.restore, options.codeformer_weight).restore
+        return target_faces, selected, enhance
 
 
 def _check_image(image: np.ndarray, name: str) -> None:
